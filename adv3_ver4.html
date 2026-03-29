@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ADV3 Cartesian Simulation IDE - Pro Version</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.3/ace.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.3/ext-language_tools.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.32.3/theme-dracula.min.js"></script>
+
+    <style>
+        :root {
+            --bg-base: #f8fafc;
+            --panel-bg: #ffffff;
+            --panel-border: #cbd5e1;
+            --text-main: #1e293b;
+            --text-dim: #64748b;
+            --danger: #ef4444;
+        }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: var(--bg-base); color: var(--text-main); overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+        
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24; }
+        .grid-bg { background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 24px 24px; background-color: #f1f5f9; }
+        
+        ::-webkit-scrollbar { width: 8px; height: 8px; } 
+        ::-webkit-scrollbar-track { background: transparent; } 
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 10px; border: 2px solid var(--bg-base); }
+
+        .block { 
+            padding: 10px 14px; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; color: white;
+            cursor: grab; display: flex; align-items: center; gap: 8px; user-select: none; position: relative; z-index: 5; transition: transform 0.1s;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); border: 1px solid rgba(255,255,255,0.2);
+            white-space: nowrap; flex-wrap: nowrap; width: max-content;
+        }
+        #palette-blocks .block { width: 100%; }
+        .block.dragging { opacity: 0.8; z-index: 100; cursor: grabbing; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2); transform: scale(1.02); }
+        .block:active { transform: translateY(2px); box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+        
+        .block input, .block select { 
+            border: 1px solid rgba(0,0,0,0.2); border-radius: 4px; padding: 4px 2px; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; 
+            background: rgba(255,255,255,0.9); color: #0f172a; outline: none; text-align: center; cursor: pointer; 
+            width: 45px !important; min-width: 45px !important; max-width: 45px !important; flex: 0 0 45px; transition: 0.2s; box-shadow: inset 0 1px 2px rgba(0,0,0,0.1);
+        }
+        .block select { width: 85px !important; min-width: 85px !important; max-width: 85px !important; flex: 0 0 85px; }
+        .block input:focus, .block select:focus { border-color: var(--text-main); background: #ffffff; }
+
+        /* Block Container Fixes */
+        .block.is-container {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
+        }
+        .block.is-container > .content > .block-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .block.is-container > .content > .block-footer {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            margin-top: 2px;
+        }
+
+        .blk-motion { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+        .blk-arm { background: linear-gradient(135deg, #10b981, #059669); } 
+        .blk-control { background: linear-gradient(135deg, #f59e0b, #d97706); } 
+        .blk-sensor { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
+
+        .delete-btn { margin-left: auto; font-size: 18px; cursor: pointer; opacity: 0; color: #fff; background: rgba(0,0,0,0.2); border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; transition: 0.2s;}
+        .drop-zone .block:hover > .delete-btn, .nested-zone .block:hover > .delete-btn { opacity: 1; } .delete-btn:hover { background: var(--danger); }
+        
+        .drop-indicator { height: 4px; background: #3b82f6; border-radius: 2px; width: 100%; max-width: 300px; margin: 4px 0; opacity: 0; pointer-events: none;}
+        .drop-indicator.active { opacity: 1; }
+
+        .start-block { 
+            background: #0f172a; color: white; padding: 8px 16px; border-radius: 6px; 
+            font-weight: 800; font-size: 12px; display: inline-flex; align-items: center; gap: 8px; z-index: 10; font-family: 'JetBrains Mono';
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); border: 1px solid #334155; margin-bottom: 8px;
+        }
+
+        .drop-zone { min-height: 80px; border: 2px dashed #cbd5e1; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; transition: all 0.2s; background: rgba(255,255,255,0.5); width: 100%; align-items: flex-start;}
+        .drop-zone.active-zone { border-color: #3b82f6; background: rgba(59, 130, 246, 0.05); }
+
+        .nested-zone { min-height: 40px; border: 1px dashed rgba(255,255,255,0.5); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 6px; background: rgba(0,0,0,0.1); width: 100%; margin-top: 6px;}
+        .nested-zone.active-zone { border-color: #ffffff; background: rgba(255,255,255,0.2); }
+
+        #ide-workspace { display: none; }
+        .mode-active { background: #3b82f6; color: white; box-shadow: 0 2px 4px rgba(59, 130, 246, 0.3); }
+        .mode-inactive { background: #e2e8f0; color: #64748b; }
+        
+        #code-editor { font-family: 'JetBrains Mono', monospace; font-size: 14px; }
+        
+        /* Ace Editor VS Code Style Error Markers */
+        .ace_error-marker {
+            position: absolute;
+            border-bottom: 2px dotted var(--danger);
+            z-index: 20;
+        }
+        .ace_warning-marker {
+            position: absolute;
+            border-bottom: 2px dotted #f59e0b;
+            z-index: 20;
+        }
+
+        #radar-container {
+            position: absolute; top: 20px; right: 20px; z-index: 40;
+            background: rgba(255, 255, 255, 0.9); border: 2px solid var(--panel-border); border-radius: 8px;
+            padding: 10px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); backdrop-filter: blur(5px);
+        }
+        canvas#radar2d { background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; }
+        
+        select.project-selector {
+            appearance: none; background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px;
+            padding: 4px 12px 4px 32px; font-weight: 700; font-size: 13px; color: #1e293b;
+            cursor: pointer; outline: none; font-family: 'Plus Jakarta Sans';
+        }
+        .select-icon { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 18px; color: #64748b; pointer-events: none;}
+    </style>
+</head>
+<body>
+
+    <header class="h-16 flex justify-between items-center px-6 bg-white border-b border-slate-200 shrink-0 shadow-sm z-20">
+        <div class="flex items-center gap-6">
+            <span class="text-xl font-black text-slate-800 tracking-tight flex items-center gap-2 font-['Orbitron']">
+                ADV3 IDE
+            </span>
+            <div class="relative flex items-center">
+                <span class="material-symbols-outlined select-icon">account_tree</span>
+                <select id="project-selector" class="project-selector" onchange="switchProject(this.value)">
+                    <option value="cartesian">🤖 Cartesian Robot</option>
+                    <option value="conveyor">🛤️ Conveyor System</option>
+                </select>
+            </div>
+            <div class="px-3 py-1 bg-emerald-100 text-emerald-700 text-xs font-bold rounded-full border border-emerald-300 flex items-center gap-2">
+                <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span> ONLINE
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <div class="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
+                <button id="btn-mode-block" class="px-4 py-1.5 rounded-md text-xs font-bold transition-all mode-active flex items-center gap-1" onclick="switchMode('block')">
+                    <span class="material-symbols-outlined text-[16px]">extension</span> Blocks
+                </button>
+                <button id="btn-mode-code" class="px-4 py-1.5 rounded-md text-xs font-bold transition-all mode-inactive flex items-center gap-1" onclick="switchMode('code')">
+                    <span class="material-symbols-outlined text-[16px]">code</span> C++ IDE
+                </button>
+            </div>
+
+            <div class="h-6 w-px bg-slate-300 mx-1"></div>
+
+            <button class="px-4 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded flex items-center gap-1 transition shadow-sm" onclick="document.getElementById('file-import').click()">
+                <span class="material-symbols-outlined text-[16px]">upload_file</span> Import
+            </button>
+            <input type="file" id="file-import" accept=".json, .cpp, .h" style="display:none" onchange="loadSequence(event)">
+            <button class="px-4 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded flex items-center gap-1 transition shadow-sm" onclick="saveSequence()">
+                <span class="material-symbols-outlined text-[16px]">save</span> Export
+            </button>
+            <button class="px-4 py-1.5 bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-600 text-xs font-bold rounded flex items-center gap-1 transition shadow-sm ml-1" onclick="clearWorkspace()">
+                <span class="material-symbols-outlined text-[16px]">delete</span> Clear
+            </button>
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+        
+        <div class="w-[40%] min-w-[500px] flex z-10 bg-white border-r border-slate-200 shadow-[4px_0_15px_rgba(0,0,0,0.03)]">
+            
+            <div id="block-ui" class="flex flex-1 w-full h-full">
+                <aside class="w-[80px] bg-slate-50 border-r border-slate-200 flex flex-col items-center py-4 gap-3 shrink-0" id="block-categories">
+                    </aside>
+                <aside class="w-[240px] bg-slate-50 border-r border-slate-200 flex flex-col shrink-0">
+                    <div class="p-3 text-[10px] font-bold text-slate-500 tracking-wider border-b border-slate-200 bg-white uppercase">API Library</div>
+                    <div id="palette-blocks" class="flex-1 p-4 overflow-y-auto flex flex-col gap-3"></div>
+                </aside>
+                <main class="flex-1 flex flex-col grid-bg relative overflow-x-auto shadow-inner">
+                    <div id="workspace" class="flex-1 p-6 overflow-y-auto flex flex-col items-start pb-32">
+                        <div class="w-full mb-8">
+                            <div class="start-block">void setup()</div>
+                            <div id="setup-zone" class="drop-zone"></div>
+                        </div>
+                        
+                        <div class="w-full">
+                            <div class="start-block">void loop()</div>
+                            <div id="loop-zone" class="drop-zone"></div>
+                        </div>
+                    </div>
+                </main>
+            </div>
+
+            <div id="ide-workspace" class="flex flex-row flex-1 w-full h-full bg-white hidden">
+                <div class="w-[200px] bg-[#f8fafc] border-r border-slate-200 flex flex-col shrink-0 h-full">
+                    <div class="px-4 py-2 text-[10px] font-bold text-slate-500 tracking-wider border-b border-slate-200 uppercase bg-slate-50 flex items-center gap-1 shrink-0">
+                        <span class="material-symbols-outlined text-[14px]">snippet_folder</span> EXPLORER
+                    </div>
+                    <div id="editor-tabs" class="flex-1 overflow-y-auto py-2 flex flex-col w-full overflow-x-hidden">
+                        </div>
+                </div>
+                <div id="code-editor" class="flex-1 w-full h-full relative"></div>
+            </div>
+        </div>
+
+        <div class="flex-1 flex flex-col bg-slate-100 relative">
+            <div class="flex-1 relative overflow-hidden flex flex-col">
+                <div class="absolute top-4 left-6 z-10 pointer-events-none bg-white/90 px-4 py-2 rounded-lg border border-slate-200 shadow-sm backdrop-blur-md">
+                    <h3 class="text-[11px] font-bold text-slate-800 font-['Orbitron'] border-b border-slate-200 pb-1 mb-1">CARTESIAN TRACKER</h3>
+                    <div id="coord-display" class="text-sm text-blue-600 font-mono font-bold">REL: X: 0 | Y: 0 | Z: 0</div>
+                    <div id="phys-display" class="text-[10px] text-slate-500 font-mono font-bold mt-0.5">PHYSICAL ABS: X: 0 | Y: 0 | Z: -40</div>
+                </div>
+                
+                <div id="canvas-3d" class="flex-1 w-full h-full"></div>
+
+                <div class="absolute bottom-6 left-6 z-50 flex items-center gap-3">
+                    
+                    <div class="relative">
+                        <button id="btn-spawn" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded shadow-lg transition flex items-center gap-2" onclick="document.getElementById('tray-spawn-menu').classList.toggle('hidden')">
+                            <span class="material-symbols-outlined text-[16px]">grid_view</span> SPAWN ON TRAY
+                        </button>
+                        
+                        <div id="tray-spawn-menu" class="absolute bottom-full left-0 mb-3 bg-white p-3 rounded-xl shadow-2xl border border-slate-200 hidden flex flex-col items-center z-50 origin-bottom-left transition-all">
+                            <div class="flex justify-between w-full items-center mb-2 px-1">
+                                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Select Hole</span>
+                                <span class="material-symbols-outlined text-[14px] text-slate-400 cursor-pointer hover:text-rose-500" onclick="document.getElementById('tray-spawn-menu').classList.add('hidden')">close</span>
+                            </div>
+                            <div class="grid grid-cols-5 gap-1.5 p-2 bg-slate-50 rounded-lg border border-slate-100" id="tray-grid-ui">
+                            </div>
+                            <div class="w-full flex justify-between mt-2 px-1">
+                                <span class="text-[9px] text-slate-400 font-mono">X &rarr;</span>
+                                <span class="text-[9px] text-slate-400 font-mono">&uarr; Y</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="btn-spawn-conv" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded shadow-lg transition flex items-center gap-2" onclick="spawnObject('conveyor')">
+                        <span class="material-symbols-outlined text-[16px]">conveyor_belt</span> SPAWN ON BELT
+                    </button>
+                    <button id="btn-laser" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded shadow-lg transition flex items-center gap-2" onclick="toggleLaser()">
+                        <span class="material-symbols-outlined text-[16px]" id="laser-icon">visibility</span> <span id="laser-text">TARGET: ON</span>
+                    </button>
+                </div>
+
+                <div class="absolute bottom-6 right-6 z-50 flex items-center gap-4 px-5 py-3 bg-white border border-slate-200 rounded-full shadow-2xl">
+                    <button id="btn-stop" class="w-12 h-12 flex items-center justify-center bg-rose-100 text-rose-600 border border-rose-200 rounded-full hover:bg-rose-200 active:scale-95 transition" onclick="resetSim()" title="Stop & Reset">
+                        <span class="material-symbols-outlined text-2xl" style="font-variation-settings: 'FILL' 1;">stop</span>
+                    </button>
+                    <button id="btn-run" class="w-14 h-14 flex items-center justify-center bg-blue-600 text-white rounded-full shadow-[0_4px_15px_rgba(37,99,235,0.4)] hover:bg-blue-500 active:scale-95 transition" onclick="executeSimulation()" title="Compile & Run Code">
+                        <span class="material-symbols-outlined text-3xl" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                    </button>
+                </div>
+                
+                <div id="radar-container">
+                    <div class="text-[10px] text-slate-500 mb-2 font-['Orbitron'] text-center font-bold">TOP VIEW RADAR</div>
+                    <canvas id="radar2d" width="185" height="180"></canvas>
+                </div>
+            </div>
+            
+            <div class="h-48 bg-white border-t border-slate-300 flex flex-col font-mono text-[12px] shadow-[0_-4px_10px_rgba(0,0,0,0.02)] z-20">
+                <div class="px-4 py-2 border-b border-slate-200 bg-slate-50 text-slate-600 font-bold flex justify-between items-center">
+                    <span>>_ SYSTEM TERMINAL</span>
+                    <span class="text-[10px] bg-slate-200 px-2 py-0.5 rounded text-slate-500">C++ Compiler Output</span>
+                </div>
+                <div id="terminal" class="flex-1 p-4 overflow-y-auto text-slate-800 flex flex-col-reverse bg-[#fcfcfc]">
+                    <div class="mb-1"><span class="text-blue-500 font-bold">[SYS]</span> IDE Initialized. Smart Linter Ready.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // MODULE 1: MULTI-PROJECT STATE & IDE
+        // ==========================================
+        let currentMode = 'block'; 
+        let isSyncing = false; 
+        let aceEditor = null;
+        let activeProject = 'cartesian'; 
+        let activeFile = 'src/main.cpp';
+
+        const PROJECTS = {
+            cartesian: {
+                files: {
+                    'src/main.cpp': `#include <Arduino.h>\n#include "Motor_control.h"\n\nvoid setup() {\n    Serial.begin(115200);\n    motorSetup(10000, 2500);\n    // --- USER SETUP ---\n    homePosition();\n    moveTomm(10, 10, 10);\n    moveTomm(-10, 90, 0);\n    Rotate(90);\n    moveTomm(-10, 90, 60);\n    Gripped(50);\n    moveTomm(-10, 90, 0);\n}\n\nvoid loop() {\n    // --- USER LOOP ---\n}`,
+                    'src/Motor_control.cpp': `#include "Motor_control.h"\n#include <Arduino.h>\n#include <AccelStepper.h>\n#include <Servo.h>\n\nServo myservo1;\nServo myservo2;\n\n#define MOTORX_STEP_PIN 2\n#define MOTORX_DIR_PIN 5\n#define MOTORY_STEP_PIN 3\n#define MOTORY_DIR_PIN 6\n#define MOTORZ_STEP_PIN 4\n#define MOTORZ_DIR_PIN 7\n#define MOTOR_EN_PIN A1\n\n#define LIMITSWITCHX_PIN 9\n#define LIMITSWITCHY_PIN 10\n#define LIMITSWITCHZ_PIN 11\n\nint MICROSTEP_RES = 16;\nint STEPRATE = 50;\nint STEP_INCREMENT = 100;\nint TO_MILLI = 10;\n\nfloat WORKSPACE_MAX_X = 180.00;\nfloat WORKSPACE_MAX_Y = 185.00;\nfloat WORKSPACE_MAX_Z = 160.00;\n\nAccelStepper MOTORX(AccelStepper::DRIVER, MOTORX_STEP_PIN, MOTORX_DIR_PIN);\nAccelStepper MOTORY(AccelStepper::DRIVER, MOTORY_STEP_PIN, MOTORY_DIR_PIN);\nAccelStepper MOTORZ(AccelStepper::DRIVER, MOTORZ_STEP_PIN, MOTORZ_DIR_PIN);\n\nvolatile bool INTERRUPT_FLAG = false;\n\nvoid motorSetup(uint16_t maxSpeed, uint16_t maxAccel)\n{\n  pinMode(LIMITSWITCHX_PIN, INPUT_PULLUP);\n  pinMode(LIMITSWITCHY_PIN, INPUT_PULLUP);\n  pinMode(LIMITSWITCHZ_PIN, INPUT_PULLUP);\n\n  MOTORX.setMaxSpeed(maxSpeed);\n  MOTORY.setMaxSpeed(maxSpeed);\n  MOTORZ.setMaxSpeed(maxSpeed);\n  MOTORX.setAcceleration(maxAccel);\n  MOTORY.setAcceleration(maxAccel);\n  MOTORZ.setAcceleration(maxAccel);\n\n  myservo1.attach(12);\n  myservo2.attach(13);\n  pinMode(MOTOR_EN_PIN, OUTPUT);\n}\n\nvoid homePosition()\n{\n  //------------Z Process -------------// รัน Z ก่อนเพื่อนกันชนกับstamper\n  MOTORZ.setSpeed(-3000);\n  while (digitalRead(LIMITSWITCHZ_PIN) == HIGH)\n  {\n    MOTORZ.runSpeed();\n  }\n  MOTORZ.setCurrentPosition(0);\n\n  //------------Y Process -------------// รัน Y ก่อนเพื่อนกันชนกับกล้องตอนSethome\n  MOTORY.setSpeed(-3000);\n  while (digitalRead(LIMITSWITCHY_PIN) == HIGH)\n  {\n    MOTORY.runSpeed();\n  }\n  MOTORY.setCurrentPosition(0);\n\n  //------------X Process -------------//\n  MOTORX.setSpeed(-3000);\n  while (digitalRead(LIMITSWITCHX_PIN) == HIGH)\n  {\n    MOTORX.runSpeed();\n  }\n  MOTORX.setCurrentPosition(0);\n\n  //----------------------------------//\n  moveTomm(3, 3, 3);\n  MOTORX.setCurrentPosition(0);\n  MOTORY.setCurrentPosition(0);\n  MOTORZ.setCurrentPosition(0);\n  Serial.println("Sethome position");\n  delay(1000);\n}\n\nvoid moveTomm(float targetX, float targetY, float targetZ)\n{\n  if (targetX <= WORKSPACE_MAX_X && targetY <= WORKSPACE_MAX_Y && targetZ <= WORKSPACE_MAX_Z)\n  {\n    MOTORX.setSpeed(10000);\n    MOTORY.setSpeed(10000);\n    MOTORZ.setSpeed(10000);\n\n    float stepsX = targetX * MICROSTEP_RES * STEPRATE / TO_MILLI;\n    float stepsY = targetY * MICROSTEP_RES * STEPRATE / TO_MILLI;\n    float stepsZ = targetZ * MICROSTEP_RES * STEPRATE / TO_MILLI;\n\n    MOTORX.moveTo(stepsX);\n    MOTORY.moveTo(stepsY);\n    MOTORZ.moveTo(stepsZ);\n\n    while (MOTORX.distanceToGo() != 0 || MOTORY.distanceToGo() != 0 || MOTORZ.distanceToGo() != 0)\n    {\n      if (INTERRUPT_FLAG)\n      {\n        interruptLoop();\n        Serial.println("Cartesian was interrupted..!");\n        resetBoard();\n      }\n      else\n      {\n        MOTORX.run();\n        MOTORY.run();\n        MOTORZ.run();\n      }\n    }\n\n    Serial.print("X: "); Serial.print(targetX);\n    Serial.print(" mm, y: "); Serial.print(targetY);\n    Serial.print(" mm, Z: "); Serial.print(targetZ);\n    Serial.println(" mm");\n  }\n  else\n  {\n    Serial.println("Error: Coordinate Exceeds the defined limits");\n  }\n}\n\nvoid Gripped(float pos)\n{\n  myservo1.write(pos); // 50 [ grasp ] --- 120 [ release ]\n}\n\nvoid Rotate(float pos)\n{\n  myservo2.write(pos); // 0 [ 0 deg.]  --- 90 [ 90 deg.]\n}\n\nvoid interruptLoop()\n{\n  INTERRUPT_FLAG = true; \n}\n\nvoid resetBoard()\n{\n  Serial.println("Arduino reset...");\n  delay(1000);\n  asm volatile("  jmp 0"); \n}`,
+                    'include/Motor_control.h': `#ifndef MOTOR_CONTROL_H\n#define MOTOR_CONTROL_H\n\n#include <AccelStepper.h>\n\nvoid motorSetup(uint16_t maxSpeed, uint16_t maxAccel);\n\nvoid homePosition();\n\nvoid moveTomm(float targetX, float targetY, float targetZ);\n\nvoid Gripped(float pos);\n\nvoid Rotate (float pos);\n\nvoid interruptLoop();\n\nvoid resetBoard();\n\n#endif`
+                },
+                categories: [
+                    { id: 'motion', icon: 'open_with', label: 'Axis', color: 'blue' },
+                    { id: 'arm', icon: 'precision_manufacturing', label: 'Tool', color: 'emerald' },
+                    { id: 'control', icon: 'schedule', label: 'Time', color: 'amber' }
+                ],
+                blocks: {
+                    motion: [
+                        { type: 'moveTomm', class: 'blk-motion', html: `moveTomm(<input type="number" value="-10">, <input type="number" value="90">, <input type="number" value="0">);`, toCode: v => `moveTomm(${v[0]}, ${v[1]}, ${v[2]});` },
+                        { type: 'homePosition', class: 'blk-motion', html: `homePosition();`, toCode: () => `homePosition();` }
+                    ],
+                    arm: [
+                        { type: 'grip', class: 'blk-arm', html: `Gripped(<input type="number" value="50" min="50" max="120">);`, toCode: v => `Gripped(${v[0]});` },
+                        { type: 'rotate', class: 'blk-arm', html: `Rotate(<input type="number" value="90" min="0" max="90">);`, toCode: v => `Rotate(${v[0]});` }
+                    ],
+                    control: [
+                        { type: 'delay', class: 'blk-control', html: `delay(<input type="number" value="1000" step="100">);`, toCode: v => `delay(${v[0]});` }
+                    ]
+                }
+            },
+            conveyor: {
+                files: {
+                    'src/main.cpp': `#include <Arduino.h>\n#include "Sensor.h"\n#include "Motor.h"\n\nSensor sensor_de(6);  // Detect Zone.\nSensor sensor_ul(5);  // Unloading Zone.\nMotor conveyorMotor(8,9);\n\nvoid setup() {\n  Serial.begin(115200);\n  Serial.println("Sensor&Motor Init");\n  sensor_de.sensorInit();\n  sensor_ul.sensorInit();\n  conveyorMotor.motorInit();\n}\n\nvoid loop() {\n  if (sensor_de.obDetect()) {\n    conveyorMotor.conveyorOff();\n    delay(2100);\n  } else {\n    conveyorMotor.conveyorOn();\n  }\n}`,
+                    'src/Sensor.cpp': `#include "Sensor.h"\n\nSensor::Sensor(int sensorPin) {\n    sPin = sensorPin;\n}\nvoid Sensor::sensorInit() {\n    pinMode(sPin, INPUT);\n}\nbool Sensor::obDetect() {\n    return digitalRead(sPin) == HIGH;\n}`,
+                    'src/Motor.cpp': `#include "Motor.h"\n\nMotor::Motor(int Pin1, int Pin2) {\n    mPin1 = Pin1;\n    mPin2 = Pin2;\n}\nvoid Motor::motorInit() {\n    pinMode(mPin1, OUTPUT);\n    pinMode(mPin2, OUTPUT);\n}\nvoid Motor::conveyorOn() {\n    digitalWrite(mPin1, HIGH);\n    digitalWrite(mPin2, LOW);\n}\nvoid Motor::conveyorOff() {\n    digitalWrite(mPin1, LOW);\n    digitalWrite(mPin2, LOW);\n}`,
+                    'include/Sensor.h': `#ifndef SENSOR_H\n#define SENSOR_H\n\n#include <Arduino.h>\n\nclass Sensor {\n  private:\n    int sPin;\n  public:\n    Sensor(int sensorPin);\n    void sensorInit();\n    bool obDetect();\n};\n\n#endif`,
+                    'include/Motor.h': `#ifndef MOTOR_H\n#define MOTOR_H\n\n#include <Arduino.h>\n\nclass Motor {\n  private:\n    int mPin1;\n    int mPin2;\n  public:\n    Motor(int Pin1, int Pin2);\n    void motorInit();\n    void conveyorOn();\n    void conveyorOff();\n};\n\n#endif`
+                },
+                categories: [
+                    { id: 'belt', icon: 'conveyor_belt', label: 'Belt', color: 'blue' },
+                    { id: 'sensor', icon: 'sensors', label: 'Sensor', color: 'purple' },
+                    { id: 'control', icon: 'schedule', label: 'Time', color: 'amber' }
+                ],
+                blocks: {
+                    belt: [
+                        { type: 'convOn', class: 'blk-motion', html: `conveyorMotor.conveyorOn();`, toCode: () => `conveyorMotor.conveyorOn();` },
+                        { type: 'convOff', class: 'blk-motion', html: `conveyorMotor.conveyorOff();`, toCode: () => `conveyorMotor.conveyorOff();` }
+                    ],
+                    sensor: [
+                        { type: 'waitSensor', class: 'blk-sensor', html: `WAIT UNTIL( sensor_de.obDetect() );`, toCode: () => `while(!sensor_de.obDetect()) { delay(10); }` }
+                    ],
+                    control: [
+                        { type: 'delay', class: 'blk-control', html: `delay(<input type="number" value="2100" step="100">);`, toCode: v => `delay(${v[0]});` },
+                        { type: 'if_sensor', class: 'blk-control is-container', html: `<div class="block-header">if( <select><option value="sensor_de">sensor_de</option><option value="sensor_ul">sensor_ul</option></select>.obDetect() ) {</div><div class="nested-zone"></div><div class="block-footer">}</div>`, isContainer: true, toCode: (v, inner) => `if (${v[0]}.obDetect()) {\n${inner}}` },
+                        { type: 'else', class: 'blk-control is-container', html: `<div class="block-header">else {</div><div class="nested-zone"></div><div class="block-footer">}</div>`, isContainer: true, toCode: (v, inner) => `else {\n${inner}}` }
+                    ]
+                }
+            }
+        };
+
+        const paletteEl = document.getElementById('palette-blocks');
+        const workspaceEl = document.getElementById('workspace');
+        let draggedBlock = null;
+        const dropInd = document.createElement('div'); dropInd.className = 'drop-indicator';
+
+        function switchProject(projName) {
+            if (aceEditor && activeProject) {
+                if (currentMode === 'block') { forceSyncBlockToCode(); }
+                PROJECTS[activeProject].files[activeFile] = aceEditor.getValue();
+            }
+            
+            activeProject = projName;
+            activeFile = 'src/main.cpp'; 
+            
+            const tabsContainer = document.getElementById('editor-tabs');
+            tabsContainer.innerHTML = '';
+            
+            const files = Object.keys(PROJECTS[activeProject].files).sort();
+            const grouped = { 'include': [], 'src': [], 'root': [] };
+            files.forEach(f => {
+                if (f.startsWith('include/')) grouped.include.push(f);
+                else if (f.startsWith('src/')) grouped.src.push(f);
+                else grouped.root.push(f);
+            });
+
+            const createTab = (filepath, indent = false) => {
+                const btn = document.createElement('button');
+                btn.className = `w-full text-left px-3 py-1.5 text-[12px] font-medium font-['JetBrains_Mono'] transition-colors flex items-center gap-2 cursor-pointer border-l-2 border-transparent ${indent ? 'pl-7' : ''}`;
+                btn.id = `tab-${filepath.replace(/[\/\.]/g,'-')}`;
+                
+                let icon = 'description'; 
+                
+                if(filepath.startsWith('include/')) {
+                    icon = 'data_object'; 
+                } else if(filepath.startsWith('src/')) {
+                    icon = 'code'; 
+                }
+                
+                const filename = filepath.split('/').pop();
+                btn.innerHTML = `<span class="material-symbols-outlined text-[16px]">${icon}</span> <span class="truncate">${filename}</span>`;
+                btn.onclick = () => switchFile(filepath);
+                return btn;
+            };
+
+            const addFolderHeader = (name) => {
+                const div = document.createElement('div');
+                div.className = `px-3 py-1 text-[11px] font-bold text-slate-700 uppercase mt-2 mb-0.5 flex items-center gap-1 select-none`;
+                div.innerHTML = `<span class="material-symbols-outlined text-[16px] text-slate-400">folder_open</span> ${name}`;
+                tabsContainer.appendChild(div);
+            };
+
+            if (grouped.include.length > 0) { 
+                addFolderHeader('include'); 
+                grouped.include.forEach(f => tabsContainer.appendChild(createTab(f, true))); 
+            }
+            if (grouped.src.length > 0) { 
+                addFolderHeader('src'); 
+                grouped.src.forEach(f => tabsContainer.appendChild(createTab(f, true))); 
+            }
+            grouped.root.forEach(f => tabsContainer.appendChild(createTab(f, false)));
+            
+            const catContainer = document.getElementById('block-categories');
+            catContainer.innerHTML = '';
+            if (PROJECTS[activeProject].categories.length > 0) {
+                PROJECTS[activeProject].categories.forEach((cat, idx) => {
+                    const btn = document.createElement('button');
+                    btn.className = `cat-btn w-14 h-14 flex flex-col items-center justify-center text-slate-500 hover:bg-white hover:shadow-sm rounded-xl transition`;
+                    btn.dataset.cat = cat.id;
+                    btn.dataset.color = cat.color;
+                    btn.onclick = () => switchCat(cat.id);
+                    btn.innerHTML = `<span class="material-symbols-outlined text-xl">${cat.icon}</span><span class="text-[9px] mt-1 font-bold">${cat.label}</span>`;
+                    catContainer.appendChild(btn);
+                });
+            }
+            
+            if (aceEditor) {
+                isSyncing = true;
+                aceEditor.setValue(PROJECTS[activeProject].files[activeFile], -1);
+                isSyncing = false;
+            }
+            
+            if (currentMode === 'block') {
+                syncCodeToBlock();
+                if (PROJECTS[activeProject].categories.length > 0) switchCat(PROJECTS[activeProject].categories[0].id);
+            }
+            switchFile('src/main.cpp'); 
+            
+            logT('sys', `Switched to ${activeProject.toUpperCase()} mode.`);
+        }
+
+        function switchFile(filename) {
+            if (aceEditor) { PROJECTS[activeProject].files[activeFile] = aceEditor.getValue(); }
+            activeFile = filename;
+            
+            Object.keys(PROJECTS[activeProject].files).forEach(f => {
+                const tab = document.getElementById(`tab-${f.replace(/[\/\.]/g,'-')}`);
+                if(tab) {
+                    if (f === filename) { 
+                        tab.classList.remove('text-slate-600', 'hover:bg-slate-100', 'border-transparent');
+                        tab.classList.add('bg-blue-50', 'text-blue-700', 'border-blue-500');
+                    } else { 
+                        tab.classList.remove('bg-blue-50', 'text-blue-700', 'border-blue-500');
+                        tab.classList.add('text-slate-600', 'hover:bg-slate-100', 'border-transparent');
+                    }
+                }
+            });
+            
+            if (aceEditor) {
+                isSyncing = true;
+                aceEditor.setValue(PROJECTS[activeProject].files[filename], -1);
+                isSyncing = false;
+                runLinter();
+            }
+        }
+
+        // ==========================================
+        // SMART C++ LINTER (Error Checking)
+        // ==========================================
+        function validateCppCode(code) {
+            if (activeFile !== 'src/main.cpp') return []; 
+            const lines = code.split('\n');
+            const errors = [];
+            let insideFunction = false, hasLoop = false, braceCount = 0, parenCount = 0;
+
+            for (let i = 0; i < lines.length; i++) {
+                let line = lines[i].trim();
+                
+                let openBraces = (line.match(/\{/g) || []).length;
+                let closeBraces = (line.match(/\}/g) || []).length;
+                braceCount += (openBraces - closeBraces);
+
+                let openParens = (line.match(/\(/g) || []).length;
+                let closeParens = (line.match(/\)/g) || []).length;
+                parenCount += (openParens - closeParens);
+
+                if (/^void\s+setup\s*\(\s*\)/.test(line)) { insideFunction = true; continue; }
+                if (/^void\s+loop\s*\(\s*\)/.test(line)) { insideFunction = true; hasLoop = true; continue; }
+                
+                if (!insideFunction) continue;
+                if (line === "{" || line === "}") continue;
+                if (line === "" || line.startsWith("//")) continue;
+
+                let cleanLine = line.split('//')[0].trim();
+                if (!cleanLine) continue;
+
+                const isControlFlow = /^(if|else|while|for|void|int\s+\w+\s*\(|bool\s+\w+\s*\(|String\s+\w+\s*\(|class)\b/.test(cleanLine);
+                const endsWithBrace = cleanLine.endsWith('{') || cleanLine.endsWith('}');
+                const endsWithColon = cleanLine.endsWith(':');
+                const endsWithParen = cleanLine.endsWith('(') || cleanLine.endsWith(',');
+                
+                if (!cleanLine.endsWith(';') && !isControlFlow && !endsWithBrace && !endsWithColon && parenCount === 0 && !endsWithParen) {
+                    errors.push({ row: i, text: "Syntax Error: Missing semicolon (;) at the end of the statement.", type: "error" });
+                    continue;
+                }
+
+                let paramError = null;
+
+                if (/^moveTomm\s*\(/.test(cleanLine)) {
+                    if (!/^moveTomm\s*\(\s*([\d\.-]+)\s*,\s*([\d\.-]+)\s*,\s*([\d\.-]+)\s*\)\s*;?$/.test(cleanLine)) {
+                        paramError = "Expected 3 parameters (X, Y, Z). e.g., moveTomm(90, 90, 0);";
+                    }
+                } else if (/^Gripped\s*\(/.test(cleanLine)) {
+                    let m = cleanLine.match(/^Gripped\s*\(\s*(\d+)\s*\)\s*;?$/);
+                    if (!m) paramError = "Expected 1 parameter. e.g., Gripped(50);";
+                    else if (parseInt(m[1]) < 50 || parseInt(m[1]) > 120) paramError = `Angle ${m[1]} is out of safe range (50-120).`;
+                } else if (/^Rotate\s*\(/.test(cleanLine)) {
+                    let m = cleanLine.match(/^Rotate\s*\(\s*(\d+)\s*\)\s*;?$/);
+                    if (!m) paramError = "Expected 1 parameter. e.g., Rotate(90);";
+                    else if (parseInt(m[1]) < 0 || parseInt(m[1]) > 90) paramError = `Angle ${m[1]} is out of range (0-90).`;
+                }
+
+                if (paramError) {
+                    errors.push({ row: i, text: `API Warning: ${paramError}`, type: "warning" });
+                }
+            }
+
+            if (braceCount !== 0) {
+                errors.push({ row: lines.length - 1, text: "Syntax Error: Unmatched curly braces { }. Check your code structure.", type: "error" });
+            }
+
+            return errors;
+        }
+
+        let currentMarkers = []; 
+
+        function runLinter() {
+            if (currentMode !== 'code') return [];
+            const errors = validateCppCode(aceEditor.getValue());
+            
+            aceEditor.session.setAnnotations(errors.map(e => ({ 
+                row: e.row, 
+                column: 0, 
+                text: "💡 คำแนะนำ: " + e.text, 
+                type: e.type 
+            })));
+
+            currentMarkers.forEach(id => aceEditor.session.removeMarker(id));
+            currentMarkers = [];
+
+            const Range = ace.require('ace/range').Range;
+            errors.forEach(e => {
+                let markerId = aceEditor.session.addMarker(
+                    new Range(e.row, 0, e.row, 100), 
+                    e.type === 'error' ? 'ace_error-marker' : 'ace_warning-marker',
+                    "text",
+                    false
+                );
+                currentMarkers.push(markerId);
+            });
+
+            return errors;
+        }
+
+        function initAceEditor() {
+            ace.require("ace/ext/language_tools");
+            aceEditor = ace.edit("code-editor");
+            aceEditor.setTheme("ace/theme/dracula"); 
+            aceEditor.session.setMode("ace/mode/c_cpp");
+            
+            aceEditor.setOptions({ 
+                fontSize: "14px", 
+                showPrintMargin: false, 
+                enableBasicAutocompletion: true,
+                enableLiveAutocompletion: true, 
+                enableSnippets: true,
+                useSoftTabs: true
+            });
+            
+            let codeTimeout;
+            aceEditor.session.on('change', function() {
+                if (isSyncing || currentMode === 'block') return;
+                clearTimeout(codeTimeout);
+                codeTimeout = setTimeout(() => { 
+                    isSyncing = true; 
+                    if(activeFile === 'src/main.cpp') syncCodeToBlock(); 
+                    runLinter();
+                    isSyncing = false; 
+                }, 500);
+            });
+        }
+
+        function getBlockCode(zone) {
+            let code = "";
+            if (!activeProject || !PROJECTS[activeProject]) return ""; 
+            const currentBlocks = PROJECTS[activeProject].blocks;
+            const allBlocksFlat = Object.values(currentBlocks).flat();
+            
+            zone.querySelectorAll(':scope > .block').forEach(b => {
+                if (b.classList.contains('dragging')) return;
+                let conf = allBlocksFlat.find(x => x.type === b.dataset.type);
+                const inputs = Array.from(b.querySelectorAll(':scope > .content > input, :scope > .content > select')).map(inp => inp.value);
+                
+                if(conf && conf.isContainer) {
+                    const innerZone = b.querySelector('.nested-zone');
+                    const innerCode = getBlockCode(innerZone); 
+                    code += "    " + conf.toCode(inputs, innerCode) + "\n";
+                } else if(conf && conf.toCode) {
+                    code += "    " + conf.toCode(inputs) + "\n";
+                }
+            });
+            return code;
+        }
+
+        function forceSyncBlockToCode() {
+            if (!activeProject || !PROJECTS[activeProject]) return; 
+            
+            let setupCode = "";
+            let loopCode = "";
+
+            if (activeProject === 'cartesian') {
+                setupCode = "    Serial.begin(115200);\n    motorSetup(10000, 2500);\n    // --- USER SETUP ---\n";
+            } else {
+                setupCode = "    Serial.begin(115200);\n    Serial.println(\"Sensor&Motor Init\");\n    sensor_de.sensorInit();\n    sensor_ul.sensorInit();\n    conveyorMotor.motorInit();\n    // --- USER SETUP ---\n";
+            }
+
+            setupCode += getBlockCode(document.getElementById('setup-zone'));
+            loopCode += getBlockCode(document.getElementById('loop-zone'));
+            
+            let fullCode = "";
+            if (activeProject === 'cartesian') {
+                fullCode = `#include <Arduino.h>\n#include "Motor_control.h"\n\nvoid setup() {\n${setupCode}}\n\nvoid loop() {\n    // --- USER LOOP ---\n${loopCode}}`;
+            } else {
+                fullCode = `#include <Arduino.h>\n#include "Sensor.h"\n#include "Motor.h"\n\nSensor sensor_de(6);\nSensor sensor_ul(5);\nMotor conveyorMotor(8,9);\n\nvoid setup() {\n${setupCode}}\n\nvoid loop() {\n    // --- USER LOOP ---\n${loopCode}}`;
+            }
+
+            PROJECTS[activeProject].files['src/main.cpp'] = fullCode;
+
+            if(aceEditor && activeFile === 'src/main.cpp') {
+                if(aceEditor.getValue() !== fullCode) {
+                    isSyncing = true;
+                    aceEditor.setValue(fullCode, -1);
+                    isSyncing = false;
+                }
+            }
+        }
+
+        function syncBlockToCode() {
+            if (isSyncing || currentMode === 'code' || activeFile !== 'src/main.cpp') return;
+            forceSyncBlockToCode();
+        }
+        workspaceEl.addEventListener('input', syncBlockToCode);
+
+        function extractBlockCode(code, section) {
+            let match;
+            if (section === 'setup') { match = code.match(/void\s+setup\s*\(\s*\)\s*\{([\s\S]*?)\}(?=\s*void\s+loop|\s*$)/); } 
+            else { match = code.match(/void\s+loop\s*\(\s*\)\s*\{([\s\S]*)\}/); }
+            if (!match) return "";
+            let body = match[1];
+            if (section === 'loop') {
+                let lastBrace = body.lastIndexOf('}');
+                if (lastBrace !== -1) body = body.substring(0, lastBrace);
+            }
+            body = body.replace(/Serial\.begin\(\d+\);|motorSetup\(\d+,\s*\d+\);|Serial\.println\(.*?\);|sensor_de\.sensorInit\(\);|sensor_ul\.sensorInit\(\);|conveyorMotor\.motorInit\(\);|\/\/\s*---\s*USER\s*SETUP\s*---|\/\/\s*---\s*USER\s*LOOP\s*---/g, '');
+            return body;
+        }
+
+        function parseCodeToVirtualBlocks(code) {
+            const vBlocks = [];
+            const stack = [];
+            let cleanCode = code.replace(/\}[\s]*else/g, '}\nelse');
+            const lines = cleanCode.split('\n');
+
+            for (let line of lines) {
+                line = line.trim();
+                if (!line || line.startsWith('//')) continue;
+                
+                if (line.startsWith('}')) {
+                    if (stack.length > 0) stack.pop();
+                    line = line.substring(1).trim(); 
+                    if (!line) continue;
+                }
+
+                let b = null;
+                let m;
+                if ((m = line.match(/^moveTomm\s*\(\s*([\d\.-]+)\s*,\s*([\d\.-]+)\s*,\s*([\d\.-]+)\s*\)\s*;/))) { b = { type: 'moveTomm', vals: [m[1], m[2], m[3]] }; }
+                else if ((m = line.match(/^Gripped\s*\(\s*(\d+)\s*\)\s*;/))) { b = { type: 'grip', vals: [m[1]] }; }
+                else if ((m = line.match(/^Rotate\s*\(\s*(\d+)\s*\)\s*;/))) { b = { type: 'rotate', vals: [m[1]] }; }
+                else if ((m = line.match(/^delay\s*\(\s*(\d+)\s*\)\s*;/))) { b = { type: 'delay', vals: [m[1]] }; }
+                else if ((m = line.match(/^homePosition\s*\(\s*\)\s*;/))) { b = { type: 'homePosition', vals: [] }; }
+                else if ((m = line.match(/^conveyorMotor\.conveyorOn\s*\(\s*\)\s*;/))) { b = { type: 'convOn', vals: [] }; }
+                else if ((m = line.match(/^conveyorMotor\.conveyorOff\s*\(\s*\)\s*;/))) { b = { type: 'convOff', vals: [] }; }
+                else if ((m = line.match(/^while\s*\(\s*!\s*sensor_de\.obDetect\(\s*\)\s*\)\s*\{\s*delay\(\s*10\s*\)\s*;\s*\}/))) { b = { type: 'waitSensor', vals: [] }; }
+                
+                else if ((m = line.match(/^if\s*\(\s*(sensor_de|sensor_ul)\.obDetect\(\)\s*\)\s*\{/))) { 
+                    b = { type: 'if_sensor', vals: [m[1]], inner: [] }; 
+                }
+                else if ((m = line.match(/^else\s*\{/))) { 
+                    b = { type: 'else', vals: [], inner: [] }; 
+                }
+                else if (line === '}') {
+                    if (stack.length > 0) stack.pop();
+                    continue;
+                }
+
+                if (b) {
+                    if (stack.length > 0) {
+                        stack[stack.length - 1].inner.push(b);
+                    } else {
+                        vBlocks.push(b);
+                    }
+                    if (b.inner !== undefined) {
+                        stack.push(b);
+                    }
+                }
+            }
+            return vBlocks;
+        }
+
+        function createBlockDOM(type, vals, innerBlocks = []) {
+            const currentBlocks = PROJECTS[activeProject].blocks;
+            if(!currentBlocks) return null;
+            const allBlocksFlat = Object.values(currentBlocks).flat();
+            let conf = allBlocksFlat.find(b => b.type === type);
+            if(!conf) return null;
+            
+            const div = document.createElement('div');
+            div.className = `block ${conf.class}`; div.dataset.type = conf.type; div.dataset.source = 'workspace'; div.draggable = true;
+            div.innerHTML = `<span class="content flex-1">${conf.html}</span><span class="delete-btn material-symbols-outlined" onclick="this.parentElement.remove(); syncBlockToCode();">close</span>`;
+            
+            const inputs = div.querySelectorAll(':scope > .content > input, :scope > .content > select');
+            vals.forEach((v, i) => { if(inputs[i]) { inputs[i].value = v; inputs[i].setAttribute('value', v); } });
+            
+            if (conf.isContainer) {
+                const nestedZone = div.querySelector('.nested-zone');
+                if (nestedZone && innerBlocks) {
+                    innerBlocks.forEach(ib => {
+                        const childDOM = createBlockDOM(ib.type, ib.vals, ib.inner);
+                        if (childDOM) nestedZone.appendChild(childDOM);
+                    });
+                }
+            }
+
+            setupDrag(div);
+            return div;
+        }
+
+        function syncCodeToBlock() {
+            let code = (activeFile === 'src/main.cpp') && aceEditor ? aceEditor.getValue() : PROJECTS[activeProject].files['src/main.cpp'];
+            let setupBody = extractBlockCode(code, 'setup');
+            let loopBody = extractBlockCode(code, 'loop');
+
+            let vSetup = parseCodeToVirtualBlocks(setupBody);
+            let vLoop = parseCodeToVirtualBlocks(loopBody);
+            
+            const setupZone = document.getElementById('setup-zone');
+            setupZone.innerHTML = '';
+            vSetup.forEach(d => { const b = createBlockDOM(d.type, d.vals, d.inner); if(b) setupZone.appendChild(b); });
+            
+            const loopZone = document.getElementById('loop-zone');
+            loopZone.innerHTML = '';
+            vLoop.forEach(d => { const b = createBlockDOM(d.type, d.vals, d.inner); if(b) loopZone.appendChild(b); });
+        }
+
+        function switchCat(catId) {
+            const catButtons = document.querySelectorAll('.cat-btn');
+            catButtons.forEach(btn => {
+                btn.classList.remove('bg-white', 'shadow-sm', 'border', 'border-blue-200', 'text-blue-600', 'text-emerald-600', 'text-amber-600', 'text-purple-600');
+                btn.classList.add('text-slate-500');
+            });
+            const activeBtn = document.querySelector(`.cat-btn[data-cat="${catId}"]`);
+            if(activeBtn) {
+                activeBtn.classList.remove('text-slate-500');
+                const color = activeBtn.dataset.color;
+                activeBtn.classList.add('bg-white', 'shadow-sm', 'border', `text-${color}-600`, `border-${color}-200`);
+            }
+            
+            paletteEl.innerHTML = '';
+            if (!activeProject || !PROJECTS[activeProject]) return; 
+            const blocks = PROJECTS[activeProject].blocks[catId];
+            if(!blocks) return;
+            blocks.forEach(b => {
+                const div = document.createElement('div');
+                div.className = `block ${b.class}`; div.draggable = true; div.dataset.type = b.type; div.dataset.source = 'palette';
+                div.innerHTML = `<span class="content flex-1">${b.html}</span>`;
+                setupDrag(div);
+                div.addEventListener('dblclick', () => { 
+                    const inputs = div.querySelectorAll(':scope > .content > input, :scope > .content > select');
+                    const inps = Array.from(inputs).map(inp => inp.value);
+                    const dom = createBlockDOM(b.type, inps);
+                    if(dom) { document.getElementById('loop-zone').appendChild(dom); syncBlockToCode(); }
+                });
+                paletteEl.appendChild(div);
+            });
+        }
+
+        document.querySelectorAll('.drop-zone, .nested-zone').forEach(zone => {
+            zone.addEventListener('dragover', e => {
+                e.preventDefault(); e.stopPropagation();
+                if(!draggedBlock) return;
+                zone.classList.add('active-zone');
+                
+                const elements = [...zone.querySelectorAll(':scope > .block:not(.dragging)')];
+                const after = elements.reduce((closest, child) => {
+                    const box = child.getBoundingClientRect(); const offset = e.clientY - box.top - box.height / 2;
+                    return (offset < 0 && offset > closest.offset) ? { offset: offset, element: child } : closest;
+                }, { offset: Number.NEGATIVE_INFINITY }).element;
+                
+                if (after == null) zone.appendChild(dropInd); else zone.insertBefore(dropInd, after);
+                dropInd.classList.add('active');
+            });
+            
+            zone.addEventListener('dragleave', e => { e.stopPropagation(); zone.classList.remove('active-zone'); });
+            
+            zone.addEventListener('drop', e => {
+                e.preventDefault(); e.stopPropagation(); zone.classList.remove('active-zone');
+                if(!draggedBlock) return;
+                
+                let node;
+                if(draggedBlock.dataset.source === 'palette') {
+                    node = draggedBlock.cloneNode(true);
+                    node.dataset.source = 'workspace';
+                    node.classList.remove('dragging');
+                    node.innerHTML += `<span class="delete-btn material-symbols-outlined" onclick="this.parentElement.remove(); syncBlockToCode();">close</span>`;
+                    setupDrag(node);
+                    
+                    const origInps = draggedBlock.querySelectorAll('input, select'); 
+                    const newInps = node.querySelectorAll('input, select');
+                    origInps.forEach((inp, i) => { newInps[i].value = inp.value; newInps[i].setAttribute('value', inp.value); });
+                } else { 
+                    node = draggedBlock; 
+                    node.classList.remove('dragging');
+                }
+                
+                if (dropInd.parentNode) { zone.insertBefore(node, dropInd); dropInd.parentNode.removeChild(dropInd); } 
+                else { zone.appendChild(node); }
+                
+                setTimeout(() => syncBlockToCode(), 10); 
+            });
+        });
+
+        window.addEventListener('dragend', () => {
+            document.querySelectorAll('.drop-zone, .nested-zone').forEach(z => z.classList.remove('active-zone'));
+            if(dropInd.parentNode) dropInd.parentNode.removeChild(dropInd);
+            if(draggedBlock) draggedBlock.classList.remove('dragging');
+            draggedBlock = null;
+        });
+
+        workspaceEl.addEventListener('dragover', e => { e.preventDefault(); });
+        workspaceEl.addEventListener('drop', e => {
+            if(!e.target.closest('.drop-zone') && !e.target.closest('.nested-zone') && draggedBlock && draggedBlock.dataset.source === 'workspace') {
+                draggedBlock.remove(); 
+                setTimeout(() => syncBlockToCode(), 10);
+            }
+        });
+
+        function setupDrag(el) {
+            el.querySelectorAll('input, select').forEach(inp => {
+                inp.addEventListener('mousedown', e => e.stopPropagation());
+                inp.addEventListener('input', e => inp.setAttribute('value', e.target.value));
+            });
+            el.addEventListener('dragstart', e => { 
+                e.stopPropagation();
+                draggedBlock = el; setTimeout(() => el.classList.add('dragging'), 0);
+                e.dataTransfer.effectAllowed = el.dataset.source === 'palette' ? 'copy' : 'move';
+            });
+            el.addEventListener('dragend', e => { e.stopPropagation(); el.classList.remove('dragging'); });
+        }
+
+        function switchMode(mode) {
+            if (currentMode === 'block') { forceSyncBlockToCode(); }
+
+            currentMode = mode;
+            const btnBlock = document.getElementById('btn-mode-block');
+            const btnCode = document.getElementById('btn-mode-code');
+            const uiBlock = document.getElementById('block-ui');
+            const uiCode = document.getElementById('ide-workspace');
+
+            if(mode === 'block') {
+                btnBlock.className = "px-4 py-1.5 rounded-md text-xs font-bold transition-all mode-active flex items-center gap-1 shadow-sm";
+                btnCode.className = "px-4 py-1.5 rounded-md text-xs font-bold transition-all text-slate-500 hover:text-slate-700 flex items-center gap-1";
+                uiBlock.style.display = 'flex'; uiCode.style.display = 'none';
+                switchFile('src/main.cpp'); 
+                syncCodeToBlock(); 
+            } else {
+                btnCode.className = "px-4 py-1.5 rounded-md text-xs font-bold transition-all mode-active flex items-center gap-1 shadow-sm";
+                btnBlock.className = "px-4 py-1.5 rounded-md text-xs font-bold transition-all text-slate-500 hover:text-slate-700 flex items-center gap-1";
+                uiBlock.style.display = 'none'; uiCode.style.display = 'flex'; 
+                if (aceEditor) {
+                    aceEditor.resize();
+                    runLinter();
+                }
+            }
+        }
+
+        function loadSequence(event) {
+            const file = event.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                const content = e.target.result;
+                if (currentMode === 'block') {
+                    alert("Please switch to Code mode to import C++ files.");
+                } else {
+                    aceEditor.setValue(content, -1);
+                    logT('sys', `Loaded C++ file successfully.`);
+                }
+            }; 
+            reader.readAsText(file); event.target.value = ''; 
+        }
+
+        function saveSequence() {
+            if (currentMode === 'block') forceSyncBlockToCode();
+            const data = aceEditor.getValue();
+            const blob = new Blob([data], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `sequence_${activeProject}.cpp`; 
+            document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+            logT('sys', `Exported successfully.`);
+        }
+
+        const terminalEl = document.getElementById('terminal');
+        let logTimers = {}; 
+        
+        function logT(type, msg, bypassRateLimit = false) {
+            const now = Date.now();
+            if (!bypassRateLimit) {
+                if (logTimers[msg] && (now - logTimers[msg]) < 2000) return; 
+                logTimers[msg] = now;
+            }
+
+            const t = new Date().toISOString().substring(11, 23); 
+            let c = '#64748b'; if(type==='sys') c='#0284c7'; else if(type==='err') c='#e11d48'; else if(type==='seq') c='#16a34a'; else if(type==='warn') c='#f59e0b';
+            let fw = type==='err' ? 'font-bold' : 'font-normal';
+            terminalEl.innerHTML = `<div class="mb-1 border-b border-slate-100 pb-1"><span class="text-slate-400">[${t}]</span> <span style="color:${c}" class="${fw}">${msg}</span></div>` + terminalEl.innerHTML;
+        }
+
+        function clearWorkspace() { 
+            document.getElementById('setup-zone').innerHTML = '';
+            document.getElementById('loop-zone').innerHTML = '';
+            
+            let emptyCode = "";
+            if (activeProject === 'cartesian') {
+                emptyCode = `#include <Arduino.h>\n#include "Motor_control.h"\n\nvoid setup() {\n    Serial.begin(115200);\n    motorSetup(10000, 2500);\n    // --- USER SETUP ---\n}\n\nvoid loop() {\n    // --- USER LOOP ---\n}`;
+            } else {
+                emptyCode = `#include <Arduino.h>\n#include "Sensor.h"\n#include "Motor.h"\n\nSensor sensor_de(6);\nSensor sensor_ul(5);\nMotor conveyorMotor(8,9);\n\nvoid setup() {\n    Serial.begin(115200);\n    Serial.println("Sensor&Motor Init");\n    sensor_de.sensorInit();\n    sensor_ul.sensorInit();\n    conveyorMotor.motorInit();\n    // --- USER SETUP ---\n}\n\nvoid loop() {\n    // --- USER LOOP ---\n}`;
+            }
+            PROJECTS[activeProject].files['src/main.cpp'] = emptyCode;
+            
+            if (aceEditor && activeFile === 'src/main.cpp') {
+                isSyncing = true;
+                aceEditor.setValue(emptyCode, -1);
+                isSyncing = false;
+            }
+            
+            resetSim(); 
+            logT('sys', `${activeProject.toUpperCase()} Workspace cleared.`, true);
+        }
+
+        let isLaserOn = true;
+        function toggleLaser() {
+            isLaserOn = !isLaserOn;
+            document.getElementById('laser-text').innerText = `TARGET: ${isLaserOn ? 'ON' : 'OFF'}`;
+            document.getElementById('laser-icon').innerText = isLaserOn ? 'visibility' : 'visibility_off';
+            if(!isGrabbed) {
+                fac.userData.laser.visible = isLaserOn;
+                targetRing.visible = isLaserOn;
+            }
+        }
+
+        // ==========================================
+        // MODULE 2: 3D CARTESIAN ENGINE & CONVEYOR 
+        // ==========================================
+        const simC = document.getElementById('canvas-3d');
+        const scene = new THREE.Scene(); scene.background = new THREE.Color('#f8fafc'); 
+        const camera = new THREE.PerspectiveCamera(40, simC.clientWidth/simC.clientHeight, 0.1, 1000);
+        camera.position.set(12, 15, 18); camera.lookAt(0, 0, 0); 
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(simC.clientWidth, simC.clientHeight);
+        renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        simC.appendChild(renderer.domElement);
+        
+        const controls = new THREE.OrbitControls(camera, renderer.domElement); 
+        controls.enableDamping = true; controls.target.set(0, 0, 0); controls.maxPolarAngle = Math.PI/2.1;
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+        const dl = new THREE.DirectionalLight(0xffffff, 0.7); dl.position.set(10, 20, 10); dl.castShadow=true; dl.shadow.mapSize.set(2048,2048); scene.add(dl);
+        window.addEventListener('resize', () => { camera.aspect=simC.clientWidth/simC.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(simC.clientWidth, simC.clientHeight); });
+
+        const canvasTex = document.createElement('canvas');
+        canvasTex.width = 256; canvasTex.height = 256;
+        const ctxTex = canvasTex.getContext('2d');
+        ctxTex.fillStyle = '#064e3b'; 
+        ctxTex.fillRect(0,0,256,256);
+        ctxTex.fillStyle = '#022c22'; 
+        for(let i=0; i<256; i+=64) { ctxTex.fillRect(i, 0, 32, 256); }
+        const beltTex = new THREE.CanvasTexture(canvasTex);
+        beltTex.wrapS = THREE.RepeatWrapping; beltTex.wrapT = THREE.RepeatWrapping;
+
+        const MATS = { 
+            w: new THREE.MeshStandardMaterial({color:0xffffff}), 
+            m: new THREE.MeshStandardMaterial({color:0x334155}), 
+            al: new THREE.MeshStandardMaterial({color:0xe2e8f0, metalness:0.5, roughness:0.3}), 
+            pal: new THREE.MeshStandardMaterial({color:0xf472b6, roughness:0.4, metalness:0.1}), 
+            hmiBlue: new THREE.MeshStandardMaterial({color:0x38bdf8}), 
+            hmiScreen: new THREE.MeshStandardMaterial({color:0x0f172a}), 
+            estopRed: new THREE.MeshStandardMaterial({color:0xef4444}), 
+            belt: new THREE.MeshStandardMaterial({map: beltTex, roughness:0.8}), 
+            beltHousing: new THREE.MeshStandardMaterial({color:0x7f1d1d, metalness:0.3, roughness:0.5}), 
+            obj: new THREE.MeshStandardMaterial({color:0x22c55e, roughness:0.2, metalness: 0.1}), 
+            claw: new THREE.MeshStandardMaterial({color:0x64748b})
+        };
+
+        function cAlu(len) {
+            const s = new THREE.Shape(); const h = 0.2, t = 0.05, d = 0.1;
+            s.moveTo(t,h); s.lineTo(t,h-d); s.lineTo(-t,h-d); s.lineTo(-t,h); s.lineTo(-h,h); s.lineTo(-h,t); s.lineTo(-h+d,t); s.lineTo(-h+d,-t); s.lineTo(-h,-t); s.lineTo(-h,-h); s.lineTo(-t,-h); s.lineTo(-t,-h+d); s.lineTo(t,-h+d); s.lineTo(t,-h); s.lineTo(h,-h); s.lineTo(h,-t); s.lineTo(h-d,-t); s.lineTo(h-d,t); s.lineTo(h,t); s.lineTo(h,h);
+            const geo = new THREE.ExtrudeGeometry(s, {depth:len, bevelEnabled:false}); geo.center(); return geo;
+        }
+        function sp(p, g, m, x, y, z, rx=0, ry=0, rz=0) { const a = new THREE.Mesh(g,m); a.position.set(x,y,z); a.rotation.set(rx,ry,rz); a.castShadow=true; a.receiveShadow=true; p.add(a); return a; }
+
+        const gridHelper = new THREE.GridHelper(20, 20, 0x94a3b8, 0xe2e8f0); gridHelper.position.set(0, 0.01, 0); scene.add(gridHelper);
+
+        // ==========================================
+        // --- CARTESIAN AXES INDICATOR ---
+        // ==========================================
+        function createTextSprite(text, color) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.font = 'Bold 60px "Plus Jakarta Sans", sans-serif';
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.fillText(text, 64, 85);
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMaterial = new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true });
+            const sprite = new THREE.Sprite(spriteMaterial);
+            sprite.scale.set(1.5, 1.5, 1);
+            return sprite;
+        }
+
+        const axesIndicator = new THREE.Group();
+        axesIndicator.position.set(-7, 2.5, -7); 
+        scene.add(axesIndicator);
+
+        const originSphere = new THREE.Mesh(
+            new THREE.SphereGeometry(0.2, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0x334155 })
+        );
+        axesIndicator.add(originSphere);
+
+        // Cartesian +X is Scene +Z (ชี้มาด้านหน้า)
+        const dirX = new THREE.Vector3(0, 0, 1);
+        const arrowX = new THREE.ArrowHelper(dirX, new THREE.Vector3(0,0,0), 2.5, 0xef4444, 0.5, 0.4);
+        axesIndicator.add(arrowX);
+        const labelX = createTextSprite('+X', '#ef4444');
+        labelX.position.set(0, 0, 3.2);
+        axesIndicator.add(labelX);
+
+        // Cartesian +Y is Scene -X (ชี้ไปทางซ้าย)
+        const dirY = new THREE.Vector3(-1, 0, 0);
+        const arrowY = new THREE.ArrowHelper(dirY, new THREE.Vector3(0,0,0), 2.5, 0x22c55e, 0.5, 0.4);
+        axesIndicator.add(arrowY);
+        const labelY = createTextSprite('+Y', '#22c55e');
+        labelY.position.set(-3.2, 0, 0);
+        axesIndicator.add(labelY);
+
+        // Cartesian +Z is Scene -Y (ชี้ลงล่าง)
+        const dirZ = new THREE.Vector3(0, -1, 0);
+        const arrowZ = new THREE.ArrowHelper(dirZ, new THREE.Vector3(0,0,0), 2.5, 0x3b82f6, 0.5, 0.4);
+        axesIndicator.add(arrowZ);
+        const labelZ = createTextSprite('+Z', '#3b82f6');
+        labelZ.position.set(0, -3.2, 0);
+        axesIndicator.add(labelZ);
+        // ==========================================
+
+        const fac = new THREE.Group(); fac.position.set(0, 0, 0); scene.add(fac);
+        
+        const conv = new THREE.Group(); conv.position.set(0, 0.8, 0); conv.scale.set(1.15, 1.15, 1.15); fac.add(conv);
+        const beltMesh = new THREE.Mesh(new THREE.BoxGeometry(20, 0.2, 3), MATS.belt);
+        beltMesh.castShadow = true; beltMesh.receiveShadow = true; conv.add(beltMesh);
+        sp(conv, cAlu(20), MATS.al, 0, 0.2, -1.6, 0, Math.PI/2, 0); 
+        sp(conv, cAlu(20), MATS.al, 0, 0.2, 1.6, 0, Math.PI/2, 0);  
+        sp(conv, new THREE.BoxGeometry(2, 1.5, 3.4), MATS.beltHousing, -10, -0.4, 0); 
+        sp(conv, new THREE.BoxGeometry(2, 1.5, 3.4), MATS.beltHousing, 10, -0.4, 0);  
+
+        const V_SCALE = 0.03;
+        let sensorVisX = (90 - 50) * V_SCALE * 1.15; 
+        const sensorGroup = new THREE.Group();
+        sensorGroup.position.set(sensorVisX, 1.5, 1.8);
+        const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.3), new THREE.MeshStandardMaterial({color: 0xeab308}));
+        const sLED = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial({color: 0x440000}));
+        sLED.position.set(0, 0.2, -0.16);
+        sensorGroup.add(sBody); sensorGroup.add(sLED);
+        fac.add(sensorGroup);
+
+        const frame = new THREE.Group(); frame.scale.set(1.15, 1.15, 1.15); fac.add(frame); 
+        const pV = cAlu(10); 
+        [[-4, -3], [4, -3], [-4, 3], [4, 3]].forEach(p => { sp(frame, pV, MATS.al, p[0], 5, p[1], Math.PI/2, 0, 0); });
+        const pFrontBack = cAlu(8.4); 
+        sp(frame, pFrontBack, MATS.al, 0, 10, 3, 0, Math.PI/2, 0); 
+        sp(frame, pFrontBack, MATS.al, 0, 10, -3, 0, Math.PI/2, 0);  
+        const pSide = cAlu(6.4); 
+        sp(frame, pSide, MATS.al, -4, 10, 0, 0, 0, 0); 
+        sp(frame, pSide, MATS.al, 4, 10, 0, 0, 0, 0);  
+        
+        sp(frame, new THREE.BoxGeometry(9, 0.6, 7), MATS.al, 0, 0.3, 0); 
+
+        const palHeight = 2.875;
+        const pal = new THREE.Group(); pal.position.set(0, palHeight, 0); fac.add(pal);
+        
+        const pShp = new THREE.Shape(); 
+        const paddingVis = 0.8; 
+        
+        pShp.moveTo(-1.62 - paddingVis, -1.62 - paddingVis); 
+        pShp.lineTo(1.62 + paddingVis, -1.62 - paddingVis); 
+        pShp.lineTo(1.62 + paddingVis, 1.62 + paddingVis); 
+        pShp.lineTo(-1.62 - paddingVis, 1.62 + paddingVis);
+        
+        for(let row=-2; row<=2; row++) { 
+            for(let col=-2; col<=2; col++) { 
+                let vX = (col * 27) * V_SCALE * 1.15;
+                let vY = (row * 27) * V_SCALE * 1.15;
+                const h = new THREE.Path(); h.absarc(vX, vY, 12.5 * V_SCALE * 1.15, 0, Math.PI*2, false); pShp.holes.push(h); 
+            } 
+        }
+        
+        const geom = new THREE.ExtrudeGeometry(pShp, {depth: 0.2, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02});
+        geom.rotateX(Math.PI/2); 
+        const palMesh = new THREE.Mesh(geom, MATS.pal);
+        
+        palMesh.position.set(-1.725, 3.0, 0); 
+        fac.add(palMesh);
+        
+        const pilGeo = new THREE.CylinderGeometry(0.1, 0.1, 2.0, 16);
+        const pilY = 1.0 + (2.0 / 2);
+        sp(fac, pilGeo, MATS.al, -1.725 - 2.0, pilY, 0 - 2.0); 
+        sp(fac, pilGeo, MATS.al, -1.725 + 2.0, pilY, 0 - 2.0); 
+        sp(fac, pilGeo, MATS.al, -1.725 - 2.0, pilY, 0 + 2.0); 
+        sp(fac, pilGeo, MATS.al, -1.725 + 2.0, pilY, 0 + 2.0);
+
+        const hmi = new THREE.Group(); hmi.position.set(5.175, 6.9, 3.45); hmi.scale.set(1.15, 1.15, 1.15); fac.add(hmi);
+        sp(hmi, new THREE.BoxGeometry(3, 2.2, 0.4), MATS.hmiBlue, 0, 0, 0); 
+        sp(hmi, new THREE.BoxGeometry(2.6, 1.6, 0.1), MATS.hmiScreen, 0, 0.1, 0.2); 
+        sp(hmi, new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16), MATS.estopRed, 1.0, -0.8, 0.2, Math.PI/2, 0, 0); 
+        sp(hmi, new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16), new THREE.MeshStandardMaterial({color:0x10b981}), 0.5, -0.8, 0.2, Math.PI/2, 0, 0); 
+
+        const estop = new THREE.Group(); estop.position.set(-2.3, 0.575, 5.75); estop.scale.set(1.15, 1.15, 1.15); fac.add(estop);
+        sp(estop, new THREE.BoxGeometry(1.5, 1.0, 1.5), MATS.al, 0, 0, 0); 
+        sp(estop, new THREE.CylinderGeometry(0.3, 0.4, 0.4, 16), MATS.estopRed, 0, 0.6, 0); 
+        sp(estop, new THREE.CylinderGeometry(0.6, 0.6, 0.2, 16), MATS.estopRed, 0, 0.8, 0); 
+
+        const gX = new THREE.Group(); gX.position.set(0, 11.96, 0); fac.userData.gX = gX; fac.add(gX);
+        const gX_mesh = new THREE.Group(); gX_mesh.scale.set(1.15, 1.15, 1.15); gX.add(gX_mesh);
+        sp(gX_mesh, cAlu(8.4), MATS.al, 0, 0, 0, 0, Math.PI/2, 0); 
+        
+        const gY = new THREE.Group(); fac.userData.gY = gY; gX.add(gY);
+        const gY_mesh = new THREE.Group(); gY_mesh.scale.set(1.15, 1.15, 1.15); gY.add(gY_mesh);
+        sp(gY_mesh, new THREE.BoxGeometry(1.5, 1.5, 0.5), MATS.m, 0, 0, 0.2);
+        
+        const gZ = new THREE.Group(); gZ.position.y = -1.835; fac.userData.gZ = gZ; gY.add(gZ);
+        const gZ_mesh = new THREE.Group(); gZ_mesh.scale.set(1.15, 1.15, 1.15); gZ.add(gZ_mesh);
+        sp(gZ_mesh, new THREE.BoxGeometry(0.4, 8, 0.4), MATS.m, 0, -1.0, 0); 
+        
+        const gripperHead = new THREE.Group();
+        gripperHead.position.set(0, -5.3, 0); 
+        gZ_mesh.add(gripperHead);
+        fac.userData.gripperHead = gripperHead; 
+
+        sp(gripperHead, new THREE.BoxGeometry(0.8, 0.8, 0.8), MATS.al, 0, 0, 0); 
+        const mcL = sp(gripperHead, new THREE.BoxGeometry(0.1, 0.6, 0.3), MATS.claw, -0.35, -0.6, 0); 
+        const mcR = sp(gripperHead, new THREE.BoxGeometry(0.1, 0.6, 0.3), MATS.claw, 0.35, -0.6, 0);
+        fac.userData.claws = { l: mcL, r: mcR };
+
+        const laserMat = new THREE.LineBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0.6 });
+        const laserGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,-15,0)]);
+        const laser = new THREE.Line(laserGeo, laserMat);
+        laser.position.set(0, -5.9, 0);
+        gZ_mesh.add(laser);
+        fac.userData.laser = laser;
+
+        const targetRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.3, 0.45, 16),
+            new THREE.MeshBasicMaterial({ color: 0xff0000, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+        );
+        targetRing.rotation.x = Math.PI / 2;
+        scene.add(targetRing);
+
+        const obj3D = new THREE.Mesh(new THREE.CylinderGeometry(11.5 * V_SCALE * 1.15, 11.5 * V_SCALE * 1.15, 0.93 * 1.15, 24), MATS.obj);
+        obj3D.castShadow = true; scene.add(obj3D);
+
+        // ==========================================
+        // VIRTUAL COORDINATE SYSTEM 
+        // ==========================================
+        const clock = new THREE.Clock();
+
+        let logicalX = 0, logicalY = 0, logicalZ = 0; 
+        let homeOffsetX = 0, homeOffsetY = 0, homeOffsetZ = 0; 
+        
+        let startObjX = 90, startObjY = 180, startObjZ = 120, startIsObjOnBelt = true;
+        let objX = 90, objY = 180, objZ = 120; 
+        let isGrabbed = false;
+        let isObjOnBelt = true;
+        
+        let isSimRunning = false;
+        let simConveyorSpeed = 0;
+        let tlSetup, tlLoop;
+
+        // Initialize Tray UI Grid
+        document.addEventListener("DOMContentLoaded", function() {
+            const trayGridUI = document.getElementById('tray-grid-ui');
+            if (trayGridUI) {
+                for(let r = 2; r >= -2; r--) {
+                    for(let c = -2; c <= 2; c++) {
+                        const btn = document.createElement('button');
+                        btn.className = "w-5 h-5 rounded-full bg-pink-200 border-2 border-pink-400 hover:bg-pink-500 hover:border-pink-600 transition-colors shadow-sm focus:outline-none";
+                        btn.title = `X: ${c}, Y: ${r}`;
+                        btn.onclick = () => spawnObject('tray', c, r);
+                        trayGridUI.appendChild(btn);
+                    }
+                }
+            }
+        });
+
+        function getHomePositionFromCode() {
+            let motorCode = "";
+            if (activeProject === 'cartesian') {
+                if (aceEditor && activeFile === 'src/Motor_control.cpp') { PROJECTS['cartesian'].files['src/Motor_control.cpp'] = aceEditor.getValue(); }
+                motorCode = PROJECTS['cartesian'].files['src/Motor_control.cpp'];
+            } else {
+                motorCode = PROJECTS['cartesian'].files['src/Motor_control.cpp'];
+            }
+
+            const lines = motorCode.split('\n');
+            for (let i = lines.length - 1; i >= 0; i--) {
+                let line = lines[i].trim();
+                if (line.startsWith('//')) continue;
+                let m = line.match(/moveTomm\s*\(\s*([\d\.-]+)\s*,\s*([\d\.-]+)\s*,\s*([\d\.-]+)\s*\)/);
+                if (m) {
+                    homeOffsetX = parseFloat(m[1]);
+                    homeOffsetY = parseFloat(m[2]);
+                    homeOffsetZ = parseFloat(m[3]);
+                    return;
+                }
+            }
+            homeOffsetX = 100; homeOffsetY = 50; homeOffsetZ = -40; 
+        }
+
+        function update3DPositions() {
+            let physicalX = logicalX + homeOffsetX; 
+            let physicalY = logicalY + homeOffsetY;
+            let physicalZ = logicalZ + homeOffsetZ; 
+
+            let visX = (90 - physicalY) * V_SCALE * 1.15; 
+            let visZ = (physicalX - 90) * V_SCALE * 1.15; 
+            
+            let mappedZ = physicalZ - 40; 
+            let visY = -0.945 - (mappedZ / 83) * 2.8635; 
+            
+            fac.userData.gY.position.x = visX; 
+            fac.userData.gX.position.z = visZ; 
+            fac.userData.gZ.position.y = visY; 
+
+            targetRing.position.set(visX, 3.08, visZ);
+
+            if (!isGrabbed) {
+                let objVisY = isObjOnBelt ? 1.45 : 3.34;
+                obj3D.position.x = (90 - objY) * V_SCALE * 1.15;
+                obj3D.position.z = (objX - 90) * V_SCALE * 1.15;
+                if(!gsap.isTweening(obj3D.position)) {
+                    obj3D.position.y = objVisY;
+                }
+
+                fac.userData.laser.visible = isLaserOn; 
+                targetRing.visible = isLaserOn;
+            } else {
+                fac.userData.laser.visible = false; 
+                targetRing.visible = false;
+            }
+            
+            document.getElementById('coord-display').innerText = `REL: X: ${Math.round(logicalX)} | Y: ${Math.round(logicalY)} | Z: ${Math.round(logicalZ)}`;
+            document.getElementById('phys-display').innerText = `ABS: X: ${Math.round(physicalX)} | Y: ${Math.round(physicalY)} | Z: ${Math.round(physicalZ)}`;
+            
+            drawRadar(physicalX, physicalY);
+        }
+
+        const radar = document.getElementById('radar2d'); const ctx = radar.getContext('2d');
+        function drawRadar(pX, pY) {
+            ctx.clearRect(0,0,radar.width, radar.height);
+            ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+            for(let i=0; i<185; i+=20) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i, 180); ctx.stroke(); } 
+            for(let i=0; i<180; i+=20) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(185,i); ctx.stroke(); } 
+            
+            ctx.strokeStyle = '#f472b6'; 
+            ctx.strokeRect(185 - 140 - 54, 90 - 54, 108, 108);
+
+            if(!isGrabbed) { ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(185 - objY, objX, 5, 0, Math.PI*2); ctx.fill(); }
+            ctx.fillStyle = isGrabbed ? '#22c55e' : '#3b82f6'; 
+            ctx.beginPath(); ctx.arc(185 - pY, pX, 4, 0, Math.PI*2); ctx.fill();
+        }
+
+        function spawnObject(mode, col=null, row=null) {
+            if(isGrabbed) return logT('err', "Cannot spawn while grabbing.", true);
+            
+            if(mode === 'tray') {
+                let gridX = col !== null ? col : (Math.floor(Math.random() * 5) - 2); 
+                let gridY = row !== null ? row : (Math.floor(Math.random() * 5) - 2); 
+                startObjX = 90 + (gridX * 27); 
+                startObjY = 140 + (gridY * 27);
+                startObjZ = 0; 
+                startIsObjOnBelt = false;
+                
+                document.getElementById('tray-spawn-menu').classList.add('hidden');
+                
+                logT('sys', `Spawned on TRAY [Hole X:${gridX}, Y:${gridY}] -> [X:${Math.round(startObjX)}, Y:${Math.round(startObjY)}]`, true);
+            } else {
+                startObjX = 90; 
+                startObjY = 180; 
+                startObjZ = 80; 
+                startIsObjOnBelt = true;
+                logT('sys', `Spawned on CONVEYOR [X:${Math.round(startObjX)}, Y:${Math.round(startObjY)}]`, true);
+            }
+            objX = startObjX; objY = startObjY; objZ = startObjZ; isObjOnBelt = startIsObjOnBelt;
+            update3DPositions();
+        }
+        
+        function populateTimeline(sequence, tl, stateTracker) {
+            sequence.forEach(cmd => {
+                const t = cmd.type; const v = cmd.vals;
+                if (t === 'moveTomm') {
+                    let tX = parseFloat(v[0]), tY = parseFloat(v[1]), tZ = parseFloat(v[2]);
+                    let dist = Math.max(Math.abs(tX-stateTracker.x), Math.abs(tY-stateTracker.y), Math.abs(tZ-stateTracker.z));
+                    let dur = Math.max(0.5, dist / 60.0); 
+                    
+                    tl.add(() => logT('seq', `[ARM] moveTomm(${tX}, ${tY}, ${tZ});`, true));
+                    let proxy = { x: stateTracker.x, y: stateTracker.y, z: stateTracker.z };
+                    tl.to(proxy, { x: tX, y: tY, z: tZ, duration: dur, ease: "power2.inOut",
+                        onUpdate: function() { logicalX = proxy.x; logicalY = proxy.y; logicalZ = proxy.z; }
+                    });
+                    stateTracker.x = tX; stateTracker.y = tY; stateTracker.z = tZ;
+                }
+                else if (t === 'homePosition') {
+                    let dist = Math.max(Math.abs(0-stateTracker.x), Math.abs(0-stateTracker.y), Math.abs(0-stateTracker.z));
+                    let dur = Math.max(0.5, dist / 60.0);
+                    tl.add(() => logT('seq', `[ARM] homePosition();`, true));
+                    let proxy = { x: stateTracker.x, y: stateTracker.y, z: stateTracker.z };
+                    tl.to(proxy, { x: 0, y: 0, z: 0, duration: dur, ease: "power2.inOut",
+                        onUpdate: function() { logicalX = proxy.x; logicalY = proxy.y; logicalZ = proxy.z; }
+                    });
+                    stateTracker.x = 0; stateTracker.y = 0; stateTracker.z = 0;
+                }
+                else if (t === 'rotate') {
+                    let angleDeg = parseFloat(v[0]);
+                    if(angleDeg < 0) angleDeg = 0;
+                    if(angleDeg > 90) angleDeg = 90;
+                    let angleRad = angleDeg * (Math.PI / 180);
+                    
+                    tl.add(() => logT('seq', `[ARM] Rotate(${angleDeg});`, true));
+                    tl.to(fac.userData.gripperHead.rotation, {y: angleRad, duration: 0.5, ease: "power1.inOut"});
+                }
+                else if (t === 'grip') {
+                    let angle = parseInt(v[0]);
+                    tl.add(() => logT('seq', `[ARM] Gripped(${angle});`, true));
+                    if(angle <= 60) {
+                        tl.to(fac.userData.claws.l.position, {x: -0.15, duration: 0.5});
+                        tl.to(fac.userData.claws.r.position, {x: 0.15, duration: 0.5}, "<");
+                        tl.add(() => {
+                            let pX = logicalX + homeOffsetX; 
+                            let pY = logicalY + homeOffsetY;
+                            let pZ = logicalZ + homeOffsetZ;
+                            
+                            let dXY = Math.hypot(pX - objX, pY - objY);
+                            let dZ = Math.abs(pZ - objZ); 
+                            
+                            if(dXY <= 35 && dZ <= 80) {
+                                isGrabbed = true; isObjOnBelt = false;
+                                fac.userData.gZ.attach(obj3D); 
+                                obj3D.position.set(0, -6.365, 0); 
+                                logT('sys', '[ARM] Object Picked Successfully.', true);
+                            } else { logT('err', `[ARM] Grab missed! XY-Gap: ${Math.round(dXY)}mm, Z-Gap: ${Math.round(dZ)}mm`, true); }
+                        });
+                    } else {
+                        tl.to(fac.userData.claws.l.position, {x: -0.35, duration: 0.5});
+                        tl.to(fac.userData.claws.r.position, {x: 0.35, duration: 0.5}, "<");
+                        tl.add(() => {
+                            if(isGrabbed) {
+                                scene.attach(obj3D); 
+                                let pZ = logicalZ + homeOffsetZ;
+                                
+                                let targetY = pZ > 100 ? 1.45 : 3.34;
+
+                                if(pZ > 100) { isObjOnBelt = true; objZ = 120; }
+                                else { isObjOnBelt = false; objZ = 40; }
+                                
+                                objX = logicalX + homeOffsetX; 
+                                objY = logicalY + homeOffsetY; 
+                                isGrabbed = false; 
+                                
+                                gsap.to(obj3D.position, {y: targetY, duration: 0.3, ease: "bounce.out"});
+
+                                logT('sys', '[ARM] Object Released.', true);
+                            }
+                        });
+                    }
+                }
+                else if (t === 'delay') { tl.add(() => logT('seq', `[ARM] delay(${v[0]});`, true)); tl.to({}, {duration: parseInt(v[0])/1000}); }
+            }); 
+        }
+
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        
+        async function runConveyorBlocks(blocks) {
+            let lastConvState = null; 
+            for(let i=0; i<blocks.length; i++) {
+                let b = blocks[i];
+                if(!isSimRunning) break;
+                
+                if(b.type === 'convOn') { 
+                    simConveyorSpeed = 1.5; 
+                    if(lastConvState !== 'on') { logT('seq', '[CONVEYOR] Motor ON'); lastConvState = 'on'; }
+                }
+                else if(b.type === 'convOff') { 
+                    simConveyorSpeed = 0; 
+                    if(lastConvState !== 'off') { logT('seq', '[CONVEYOR] Motor OFF'); lastConvState = 'off'; }
+                }
+                else if(b.type === 'delay') { 
+                    logT('seq', `[CONVEYOR] delay(${b.vals[0]});`, true); 
+                    await sleep(b.vals[0]); 
+                }
+                else if(b.type === 'waitSensor') {
+                    if(lastConvState !== 'wait') { logT('seq', '[CONVEYOR] Waiting for Sensor...'); lastConvState = 'wait'; }
+                    while(isSimRunning) {
+                        let detect = (objY <= 52 && objY >= 48) && isObjOnBelt;
+                        if(detect) { logT('sys', '[CONVEYOR] SENSOR TRIGGERED!', true); break; }
+                        await sleep(50);
+                    }
+                }
+                else if(b.type === 'if_sensor') {
+                    let detect = false;
+                    if(b.vals[0] === 'sensor_de') detect = (objY <= 52 && objY >= 48) && isObjOnBelt;
+                    if(b.vals[0] === 'sensor_ul') detect = false; 
+                    
+                    if(detect) {
+                        logT('seq', `[CONVEYOR] if(${b.vals[0]}) -> TRUE`);
+                        if (b.inner) await runConveyorBlocks(b.inner);
+                        if (i+1 < blocks.length && blocks[i+1].type === 'else') i++; 
+                    } else {
+                        logT('seq', `[CONVEYOR] if(${b.vals[0]}) -> FALSE`);
+                        if (i+1 < blocks.length && blocks[i+1].type === 'else') {
+                            logT('seq', `[CONVEYOR] else -> Executing`);
+                            if (blocks[i+1].inner) await runConveyorBlocks(blocks[i+1].inner);
+                            i++;
+                        }
+                    }
+                }
+                await sleep(20); 
+            }
+        }
+
+        // ====== DUAL EXECUTION ENGINE & LINTER CHECK ======
+        async function executeSimulation() {
+            if (aceEditor && activeFile === 'src/main.cpp') {
+                PROJECTS[activeProject].files['src/main.cpp'] = aceEditor.getValue(); 
+            } else if (currentMode === 'block') {
+                forceSyncBlockToCode(); 
+            }
+            getHomePositionFromCode();
+
+            const currentCode = PROJECTS[activeProject].files['src/main.cpp'];
+            const errors = validateCppCode(currentCode);
+            const fatalErrors = errors.filter(e => e.type === "error");
+            if (fatalErrors.length > 0) {
+                logT('err', `[COMPILER] Build Failed! Found ${fatalErrors.length} error(s).`, true);
+                fatalErrors.forEach(e => logT('err', `Line ${e.row + 1}: ${e.text}`, true));
+                return; 
+            }
+
+            const cartCode = PROJECTS['cartesian'].files['src/main.cpp'];
+            const convCode = PROJECTS['conveyor'].files['src/main.cpp'];
+
+            const cartSetup = extractBlockCode(cartCode, 'setup');
+            const cartLoop = extractBlockCode(cartCode, 'loop');
+            const seqCartSetup = parseCodeToVirtualBlocks(cartSetup);
+            const seqCartLoop = parseCodeToVirtualBlocks(cartLoop);
+
+            const convSetup = extractBlockCode(convCode, 'setup');
+            const convLoop = extractBlockCode(convCode, 'loop');
+            const seqConvSetup = parseCodeToVirtualBlocks(convSetup);
+            const seqConvLoop = parseCodeToVirtualBlocks(convLoop);
+
+            let hasCartesian = seqCartSetup.length > 0 || seqCartLoop.length > 0;
+            let hasConveyor = convCode.includes("sensor_de") || convCode.includes("conveyorMotor"); 
+
+            if(!hasCartesian && !hasConveyor) {
+                return alert("No valid commands found in either Cartesian or Conveyor projects.");
+            }
+
+            resetSim(); 
+            isSimRunning = true;
+            document.getElementById('btn-run').disabled = true; 
+            document.getElementById('btn-run').classList.add('opacity-50', 'cursor-not-allowed');
+            logT('sys', 'Starting Dual-Agent Synchronized Simulation...', true);
+
+            // 1. Cartesian 
+            if (hasCartesian) {
+                let simState = { x: logicalX, y: logicalY, z: logicalZ };
+                
+                tlSetup = gsap.timeline({ onComplete: () => { 
+                    if(!isSimRunning) return;
+                    if(seqCartSetup.length > 0) logT('sys', '[ARM] void setup() Completed.', true);
+                    
+                    if (seqCartLoop.length > 0) {
+                        logT('sys', '[ARM] Entering void loop()... (Infinity Mode)', true);
+                        tlLoop.play(0); 
+                    } else if (!hasConveyor) {
+                        isSimRunning = false;
+                        document.getElementById('btn-run').disabled = false;
+                        document.getElementById('btn-run').classList.remove('opacity-50', 'cursor-not-allowed');
+                    }
+                }});
+
+                if(seqCartSetup.length > 0) populateTimeline(seqCartSetup, tlSetup, simState);
+                
+                tlLoop = gsap.timeline({ paused: true, onComplete: () => { if (isSimRunning) tlLoop.play(0); }});
+                if(seqCartLoop.length > 0) populateTimeline(seqCartLoop, tlLoop, simState);
+                
+                if (seqCartSetup.length > 0) tlSetup.play(); 
+                else if (seqCartLoop.length > 0) tlLoop.play(0);
+            }
+
+            // 2. Conveyor 
+            if (hasConveyor) {
+                setTimeout(async () => {
+                    if (seqConvSetup.length > 0) {
+                        await runConveyorBlocks(seqConvSetup);
+                        if(isSimRunning) logT('sys', '[CONVEYOR] void setup() Completed.', true);
+                    }
+                    if(isSimRunning && seqConvLoop.length > 0) {
+                        logT('sys', '[CONVEYOR] Entering void loop()...', true);
+                        while(isSimRunning) {
+                            await runConveyorBlocks(seqConvLoop);
+                            await sleep(20); 
+                            if(!isSimRunning) break;
+                        }
+                    } else if (!hasCartesian || seqCartLoop.length === 0) {
+                        isSimRunning = false;
+                        document.getElementById('btn-run').disabled = false;
+                        document.getElementById('btn-run').classList.remove('opacity-50', 'cursor-not-allowed');
+                    }
+                }, 0);
+            }
+        }
+
+        function resetSim() {
+            isSimRunning = false;
+            simConveyorSpeed = 0;
+            logTimers = {}; 
+            if(tlSetup) tlSetup.kill(); 
+            if(tlLoop) tlLoop.kill();
+            gsap.killTweensOf("*");
+            
+            getHomePositionFromCode(); 
+            logicalX = 0; logicalY = 0; logicalZ = 0; 
+            
+            objX = startObjX; objY = startObjY; objZ = startObjZ; isObjOnBelt = startIsObjOnBelt;
+            isGrabbed = false; scene.attach(obj3D); 
+            
+            fac.userData.gripperHead.rotation.y = 0;
+            fac.userData.claws.l.position.x = -0.35; fac.userData.claws.r.position.x = 0.35;
+            
+            document.getElementById('btn-run').disabled = false; 
+            document.getElementById('btn-run').classList.remove('opacity-50', 'cursor-not-allowed');
+            
+            sLED.material.color.setHex(0x440000); 
+            logT('sys', `System Stopped & Reset.`, true);
+        }
+
+        function animate() { 
+            requestAnimationFrame(animate); controls.update(); 
+            
+            const delta = clock.getDelta();
+            
+            if(isSimRunning && simConveyorSpeed > 0) {
+                beltTex.offset.x -= (simConveyorSpeed * 0.12) * delta; 
+                if(isObjOnBelt && !isGrabbed) {
+                    objY -= (simConveyorSpeed * 60) * delta; 
+                }
+            }
+
+            if(isObjOnBelt && !isGrabbed && (objY <= 52 && objY >= 48)) {
+                sLED.material.color.setHex(0xff0000); 
+            } else {
+                sLED.material.color.setHex(0x440000); 
+            }
+
+            update3DPositions(); 
+            renderer.render(scene, camera); 
+        }
+
+        document.addEventListener("DOMContentLoaded", function() {
+            initAceEditor(); 
+            activeProject = 'cartesian'; 
+            setTimeout(() => {
+                switchProject('cartesian'); 
+                switchMode('block'); 
+                resetSim(); 
+                animate();
+            }, 100);
+        });
+        
+    </script>
+</body>
+</html>

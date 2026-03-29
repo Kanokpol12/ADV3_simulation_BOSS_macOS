@@ -1,0 +1,26 @@
+name: Build Mac App
+on: [push]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: ดึงโค้ดของเราไปที่เซิร์ฟเวอร์
+        uses: actions/checkout@v4
+        
+      - name: เตรียมระบบ Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          
+      - name: ติดตั้งเครื่องมือ
+        run: npm install
+        
+      - name: สั่งสร้างไฟล์ .dmg
+        run: npm run build
+        
+      - name: อัปโหลดไฟล์ .dmg กลับมาให้เราโหลด
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mac-App-Installer
+          path: dist/*.dmg
