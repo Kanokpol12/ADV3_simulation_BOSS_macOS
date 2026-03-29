@@ -1,9 +1,11 @@
 {
-  "name": "ADV3_Simulation",
+  "name": "adv3-simulation",
   "version": "1.0.0",
+  "author": "Kanokpol",
+  "description": "Simulation App for macOS",
   "main": "main.js",
   "scripts": {
-    "build": "electron-builder"
+    "build": "electron-builder --publish never"
   },
   "build": {
     "mac": {
